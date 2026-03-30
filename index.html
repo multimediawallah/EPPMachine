@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EPP - Smart Quotation Engine</title>
+  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            cyan: { DEFAULT: '#00FFFF' },
+            magenta: { DEFAULT: '#FF00FF' },
+            yellow: { DEFAULT: '#FFD700' },
+            black: { DEFAULT: '#0A0A0A', mid: '#141414', soft: '#1E1E1E' },
+            white: { DEFAULT: '#F5F5F5', dim: '#AAAAAA' }
+          }
+        }
+      }
+    }
+  </script>
+
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+  <style>
+    :root {
+      --color-cyan: #00FFFF;
+      --color-magenta: #FF00FF;
+      --color-yellow: #FFD700;
+      --color-black: #0A0A0A;
+      --color-black-mid: #141414;
+      --color-black-soft: #1E1E1E;
+      --color-white: #F5F5F5;
+      --color-white-dim: #AAAAAA;
+    }
+
+    body {
+      background-color: var(--color-black);
+      color: var(--color-white);
+      overflow-x: hidden;
+    }
+
+    /* Glassmorphism Classes */
+    .glass-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(0, 255, 255, 0.15);
+      backdrop-filter: blur(12px);
+      border-radius: 16px;
+    }
+
+    .glass-input {
+      background: rgba(0, 0, 0, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--color-white);
+      transition: all 0.3s ease;
+    }
+    .glass-input:focus {
+      outline: none;
+      border-color: var(--color-cyan);
+      box-shadow: 0 0 10px rgba(0, 255, 255, 0.2);
+    }
+    
+    .gradient-border-focus:focus {
+      border: double 1px transparent;
+      border-radius: 8px;
+      background-image: linear-gradient(#000, #000), linear-gradient(135deg, var(--color-cyan), var(--color-magenta));
+      background-origin: border-box;
+      background-clip: padding-box, border-box;
+    }
+
+    /* Gradients */
+    .text-gradient {
+      background: linear-gradient(135deg, var(--color-cyan), var(--color-magenta));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .bg-gradient-primary {
+      background: linear-gradient(135deg, var(--color-cyan), var(--color-magenta));
+    }
+
+    /* Buttons */
+    .btn-primary {
+      background: linear-gradient(135deg, var(--color-cyan), var(--color-magenta));
+      color: white;
+      font-weight: 600;
+      transition: all 0.2s ease;
+    }
+    .btn-primary:hover {
+      box-shadow: 0 0 20px rgba(0, 255, 255, 0.4);
+      transform: translateY(-1px);
+    }
+    .btn-secondary {
+      background: transparent;
+      border: 1px solid var(--color-cyan);
+      color: var(--color-cyan);
+      transition: all 0.2s ease;
+    }
+    .btn-secondary:hover {
+      background: rgba(0, 255, 255, 0.1);
+      box-shadow: 0 0 20px rgba(0, 255, 255, 0.2);
+      transform: translateY(-1px);
+    }
+
+    /* Animations */
+    .step-enter { animation: slideInRight 0.35s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+    .step-exit  { animation: slideOutLeft 0.35s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+
+    @keyframes slideInRight {
+      from { transform: translateX(40px); opacity: 0; }
+      to   { transform: translateX(0);    opacity: 1; }
+    }
+    @keyframes slideOutLeft {
+      from { transform: translateX(0);    opacity: 1; }
+      to   { transform: translateX(-40px); opacity: 0; }
+    }
+
+    .card-animate {
+      animation: fadeSlideUp 0.3s ease forwards;
+      opacity: 0;
+    }
+    @keyframes fadeSlideUp {
+      from { transform: translateY(16px); opacity: 0; }
+      to   { transform: translateY(0);    opacity: 1; }
+    }
+
+    /* Print Document Styles */
+    #print-document {
+      background-color: #FFFFFF !important;
+      color: #000000 !important;
+      font-family: 'Inter', sans-serif;
+      padding: 40px;
+    }
+    #print-document * {
+      border-color: #E5E7EB !important;
+    }
+    #print-document th {
+      background-color: #F3F4F6 !important;
+      color: #000000 !important;
+    }
+    
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-track { background: var(--color-black); }
+    ::-webkit-scrollbar-thumb { background: var(--color-black-soft); border-radius: 4px; border: 1px solid var(--color-cyan); }
+
+    .loader-spinner {
+      border: 4px solid rgba(255, 255, 255, 0.1);
+      border-left-color: var(--color-cyan);
+      border-right-color: var(--color-magenta);
+      border-radius: 50%;
+      width: 50px;
+      height: 50px;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans">
+
+  <nav class="glass-card m-4 p-4 flex justify-between items-center z-10 rounded-xl relative">
+    <div class="flex items-center gap-3 cursor-pointer" onclick="showStep(1); resetApp();">
+      <div class="text-2xl font-bold text-gradient tracking-wider">EPP</div>
+      <div class="text-sm text-white-dim hidden sm:block border-l border-white-dim/30 pl-3">Smart Quotation Engine</div>
+    </div>
+    <div class="flex gap-4">
+      <button onclick="showStep(4); loadRecords('quotation');" class="text-sm text-white-dim hover:text-cyan transition-colors">Records</button>
+    </div>
+  </nav>
+
+  <main class="flex-grow relative overflow-hidden p-4">
+    
+    <div id="step1" class="absolute inset-0 p-4 transition-all w-full max-w-4xl mx-auto h-full overflow-y-auto">
+      <div class="glass-card p-6 md:p-8 space-y-6">
+        <div>
+          <h2 class="text-xl font-semibold mb-2 text-cyan">Client Requirements</h2>
+          <textarea id="rawInput" rows="8" class="w-full glass-input rounded-xl p-4 text-lg gradient-border-focus" placeholder="e.g. 100 visiting cards 3.5x2 inches 300gsm matt lamination both sides flatbed cutting..."></textarea>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs text-white-dim mb-1">Client Name</label>
+            <input type="text" id="clientName" class="w-full glass-input rounded-lg p-2.5" placeholder="Name">
+          </div>
+          <div>
+            <label class="block text-xs text-white-dim mb-1">Client Phone</label>
+            <input type="tel" id="clientPhone" class="w-full glass-input rounded-lg p-2.5" placeholder="Phone Number">
+          </div>
+          <div>
+            <label class="block text-xs text-white-dim mb-1">Date</label>
+            <input type="date" id="docDate" class="w-full glass-input rounded-lg p-2.5">
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-4 pt-4">
+          <button onclick="handleParse(true)" class="btn-primary flex-1 py-3 px-6 rounded-xl text-lg flex justify-center items-center gap-2">
+            ✨ Parse with AI
+          </button>
+          <button onclick="handleParse(false)" class="btn-secondary flex-1 py-3 px-6 rounded-xl text-lg">
+            Quick Parse (Offline)
+          </button>
+        </div>
+
+        <div class="mt-8 border border-cyan/20 rounded-xl overflow-hidden">
+          <button onclick="toggleVendorManager()" class="w-full bg-black-soft p-4 text-left flex justify-between items-center hover:bg-white/5 transition">
+            <span class="font-medium text-magenta">⚙️ Vendor Settings</span>
+            <span id="vendorChevron">▼</span>
+          </button>
+          <div id="vendorManager" class="hidden p-4 bg-black/50 space-y-4">
+            <div class="flex gap-2">
+              <input type="text" id="newVendorName" class="flex-1 glass-input rounded-lg p-2" placeholder="Vendor Name (e.g. Senapati Da)">
+              <select id="newVendorCategory" class="glass-input rounded-lg p-2">
+                <option value="Decor">Decor</option>
+                <option value="Production">Production</option>
+                <option value="Print">Print</option>
+                <option value="Material">Material</option>
+              </select>
+              <button onclick="addVendor()" class="bg-cyan text-black px-4 rounded-lg font-medium">Add</button>
+            </div>
+            <div id="vendorList" class="space-y-2 max-h-40 overflow-y-auto"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="step2" class="absolute inset-0 p-4 transition-all w-full max-w-6xl mx-auto h-full overflow-y-auto hidden">
+      <div class="flex justify-between items-end mb-6">
+        <div>
+          <h2 class="text-2xl font-bold text-cyan mb-1">Review Items</h2>
+          <p class="text-white-dim text-sm" id="clientSummaryDisplay"></p>
+        </div>
+        <div class="text-right">
+          <div class="text-xs text-white-dim mb-1">Grand Total</div>
+          <div id="grandTotalDisplay" class="text-4xl font-mono font-bold text-yellow">₹0</div>
+        </div>
+      </div>
+
+      <div id="itemsContainer" class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+        </div>
+
+      <div class="glass-card p-4 flex flex-col sm:flex-row justify-between items-center gap-4 sticky bottom-4">
+        <button onclick="addEmptyItem()" class="btn-secondary px-6 py-2 rounded-lg text-sm">+ Add Item</button>
+        <div class="flex gap-3 w-full sm:w-auto">
+          <button onclick="handleGenerate('Q')" class="bg-black-soft border border-white/20 hover:border-cyan text-white px-6 py-3 rounded-xl flex-1 sm:flex-none transition-all">Generate Quotation</button>
+          <button onclick="handleGenerate('I')" class="btn-primary px-6 py-3 rounded-xl flex-1 sm:flex-none shadow-lg shadow-cyan/20">Generate Invoice</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="step3" class="absolute inset-0 p-4 transition-all w-full max-w-7xl mx-auto h-full overflow-hidden hidden flex-col lg:flex-row gap-6">
+      
+      <div class="flex-[3] bg-white rounded-xl overflow-y-auto shadow-2xl relative custom-scrollbar">
+        <div id="print-document" class="w-full min-h-full">
+          </div>
+      </div>
+
+      <div class="flex-[1] glass-card p-6 flex flex-col gap-4 h-fit sticky top-0">
+        <h3 class="text-xl font-semibold text-cyan border-b border-cyan/20 pb-3 mb-2" id="docTypeActionHeader">Actions</h3>
+        
+        <button onclick="generatePDF(currentDoc)" class="w-full btn-secondary py-3 rounded-xl flex items-center justify-center gap-2">
+          📄 Download PDF
+        </button>
+        <button onclick="generateShareLink(currentDoc)" class="w-full bg-black-soft border border-white/20 hover:border-magenta text-white py-3 rounded-xl transition-all">
+          🔗 Copy Share Link
+        </button>
+        <button onclick="generateWhatsAppLink(currentDoc)" class="w-full bg-[#25D366] text-black font-semibold py-3 rounded-xl hover:bg-[#1ebd5a] transition-all">
+          💬 WhatsApp
+        </button>
+        <hr class="border-white/10 my-2">
+        <button onclick="saveToFirebase(currentDoc)" class="w-full btn-primary py-3 rounded-xl" id="btnSaveFirebase">
+          ☁️ Save to System
+        </button>
+        <button onclick="convertToInvoice()" class="w-full border border-yellow text-yellow py-3 rounded-xl hover:bg-yellow/10 transition-all hidden" id="btnConvertInvoice">
+          🔄 Convert to Invoice
+        </button>
+        <div class="mt-auto pt-4 flex gap-2">
+          <button onclick="showStep(2)" class="flex-1 bg-white/5 py-2 rounded-lg text-sm hover:bg-white/10" id="btnEditDoc">Edit</button>
+          <button onclick="resetApp(); showStep(1);" class="flex-1 bg-white/5 py-2 rounded-lg text-sm hover:bg-white/10 text-magenta">New</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="step4" class="absolute inset-0 p-4 transition-all w-full max-w-5xl mx-auto h-full overflow-y-auto hidden">
+      <div class="glass-card p-6 min-h-full">
+        <div class="flex justify-between items-center mb-6 border-b border-white/10 pb-4">
+          <h2 class="text-2xl font-bold text-cyan">Saved Records</h2>
+          <div class="flex bg-black-soft rounded-lg p-1">
+            <button onclick="loadRecords('quotation')" id="tab-quotation" class="px-4 py-2 rounded-md text-sm transition-all bg-white/10 text-white">Quotations</button>
+            <button onclick="loadRecords('invoice')" id="tab-invoice" class="px-4 py-2 rounded-md text-sm transition-all text-white-dim hover:text-white">Invoices</button>
+          </div>
+        </div>
+        <div class="mb-4">
+          <input type="text" id="recordSearch" onkeyup="filterRecords()" placeholder="Search client or number..." class="w-full max-w-md glass-input rounded-lg p-2.5">
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-white/10 text-sm text-magenta">
+                <th class="py-3 px-4 font-medium">Number</th>
+                <th class="py-3 px-4 font-medium">Date</th>
+                <th class="py-3 px-4 font-medium">Client</th>
+                <th class="py-3 px-4 font-medium text-right">Total</th>
+                <th class="py-3 px-4 font-medium text-center">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="recordsTableBody" class="text-sm">
+              </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div id="loadingOverlay" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex flex-col items-center justify-center hidden">
+    <div class="loader-spinner mb-4"></div>
+    <div class="text-xl font-semibold text-gradient">AI is parsing requirements...</div>
+    <div class="text-sm text-white-dim mt-2">This usually takes 2-4 seconds</div>
+  </div>
+
+  <div id="toastContainer" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    /* =========================================================================
+       FIREBASE CONFIGURATION
+       ========================================================================= */
+    const firebaseConfig = {
+      apiKey: "AIzaSyCYdKK6mJ-OXJZOrfP7HbchfJsGPqK872M",
+      authDomain: "event-printing-engine.firebaseapp.com",
+      projectId: "event-printing-engine",
+      storageBucket: "event-printing-engine.firebasestorage.app",
+      messagingSenderId: "866510961211",
+      appId: "1:866510961211:web:3d005197d68558822f3a1e"
+    };
+    
+    // Initialize conditionally to prevent crashes if config is untouched during testing
+    let db = null;
+    if(firebaseConfig.apiKey !== "AIzaSyCYdKK6mJ-OXJZOrfP7HbchfJsGPqK872M") {
+      try {
+        firebase.initializeApp(firebaseConfig);
+        db = firebase.firestore();
+      } catch (e) { console.error("Firebase Init Error:", e); }
+    }
+
+    /* =========================================================================
+       STATE MANAGEMENT & CONSTANTS
+       ========================================================================= */
+    let currentStep = 1;
+    let appState = { items: [], client: {}, grandTotal: 0 };
+    let currentDoc = null;
+    let isReadOnly = false;
+    let vendorMap = {};
+
+    const MATERIAL_RATES = {
+      FLEX: { "White Flex": 8, "Black Back 220": 12, "Black Back 280": 14, "Black Back 320": 16, "Black Back Star": 25 },
+      PAPER_GSM: { "100": 15, "130": 16, "170": 16, "180": 16, "250": 18, "300": 20, "350": 25 },
+      PAPER_FINISH: { "None": 0, "Velvet": 15, "Matt": 8, "Gloss": 6 },
+      PAPER_CUT: { "Normal": 5, "Flatbed": 15, "Hand": 10 },
+      TAGS: { "Paper": 6, "PVC": 16, "MDF": 22, "Acrylic": 35 },
+      OTHERS: { "CAR_STICKER": 35, "SUNBOARD": 60, "CANVAS": 80, "VINYL": 50, "BADGE": 25, "STICKER_BASE": 6, "STICKER_SQFT": 30 }
+    };
+
+    const MATERIALS = ["PAPER", "FLEX", "STICKER", "TAGS", "SUNBOARD", "CANVAS", "BADGE", "CAR_STICKER", "VINYL", "UNKNOWN"];
+
+    /* =========================================================================
+       INITIALIZATION
+       ========================================================================= */
+    document.addEventListener("DOMContentLoaded", () => {
+      document.getElementById('docDate').valueAsDate = new Date();
+      loadVendors();
+      
+      // Check for share link data
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.has('data')) {
+        try {
+          const jsonStr = atob(urlParams.get('data'));
+          const docObj = JSON.parse(jsonStr);
+          renderReadOnlyMode(docObj);
+        } catch(e) { showToast("Invalid share link", "error"); }
+      }
+    });
+
+    function loadVendors() {
+      const stored = localStorage.getItem('epp_vendors');
+      if (stored) vendorMap = JSON.parse(stored);
+      renderVendorList();
+    }
+
+    /* =========================================================================
+       UI CONTROLS & UTILITIES
+       ========================================================================= */
+    function showStep(step) {
+      document.querySelectorAll('main > div').forEach(el => {
+        if(!el.classList.contains('hidden')) {
+          el.classList.remove('step-enter');
+          el.classList.add('step-exit');
+          setTimeout(() => el.classList.add('hidden'), 300);
+        }
+      });
+      setTimeout(() => {
+        const target = document.getElementById(`step${step}`);
+        target.classList.remove('hidden', 'step-exit');
+        target.classList.add('step-enter');
+      }, 300);
+      currentStep = step;
+    }
+
+    function resetApp() {
+      if(isReadOnly) window.location.href = window.location.pathname; // strip query params
+      appState = { items: [], client: {}, grandTotal: 0 };
+      currentDoc = null;
+      document.getElementById('rawInput').value = '';
+      document.getElementById('itemsContainer').innerHTML = '';
+      document.getElementById('grandTotalDisplay').innerText = '₹0';
+      document.getElementById('btnConvertInvoice').classList.add('hidden');
+    }
+
+    function showToast(msg, type="success") {
+      const t = document.createElement('div');
+      t.className = `px-4 py-2 rounded-lg font-medium shadow-lg transition-all transform translate-y-10 opacity-0 ${type === 'error' ? 'bg-magenta text-white' : 'bg-cyan text-black'}`;
+      t.innerText = msg;
+      document.getElementById('toastContainer').appendChild(t);
+      setTimeout(() => { t.classList.remove('translate-y-10', 'opacity-0'); }, 10);
+      setTimeout(() => {
+        t.classList.add('opacity-0');
+        setTimeout(() => t.remove(), 300);
+      }, 3000);
+    }
+
+    function animateCounter(element, targetValue, duration = 600) {
+      const startValue = parseFloat(element.textContent.replace(/[^0-9.]/g, '')) || 0;
+      const startTime = performance.now();
+      function update(currentTime) {
+        const elapsed = currentTime - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const current = startValue + (targetValue - startValue) * eased;
+        element.textContent = '₹' + Math.round(current).toLocaleString('en-IN');
+        if (progress < 1) requestAnimationFrame(update);
+        else element.textContent = '₹' + Math.round(targetValue).toLocaleString('en-IN');
+      }
+      requestAnimationFrame(update);
+    }
+
+    function toggleVendorManager() {
+      const el = document.getElementById('vendorManager');
+      const chev = document.getElementById('vendorChevron');
+      if (el.classList.contains('hidden')) {
+        el.classList.remove('hidden');
+        chev.style.transform = "rotate(180deg)";
+      } else {
+        el.classList.add('hidden');
+        chev.style.transform = "rotate(0deg)";
+      }
+    }
+
+    function addVendor() {
+      const name = document.getElementById('newVendorName').value.trim();
+      const cat = document.getElementById('newVendorCategory').value;
+      if (!name) return;
+      vendorMap[name] = cat;
+      localStorage.setItem('epp_vendors', JSON.stringify(vendorMap));
+      document.getElementById('newVendorName').value = '';
+      renderVendorList();
+      showToast("Vendor added");
+    }
+
+    function removeVendor(name) {
+      delete vendorMap[name];
+      localStorage.setItem('epp_vendors', JSON.stringify(vendorMap));
+      renderVendorList();
+    }
+
+    function renderVendorList() {
+      const c = document.getElementById('vendorList');
+      c.innerHTML = Object.entries(vendorMap).map(([name, cat]) => 
+        `<div class="flex justify-between items-center text-sm p-2 bg-white/5 rounded">
+          <span class="text-white">${name} <span class="text-white-dim text-xs">(${cat})</span></span>
+          <button onclick="removeVendor('${name}')" class="text-magenta hover:text-white">✕</button>
+        </div>`
+      ).join('');
+    }
+
+    /* =========================================================================
+       PARSING ENGINE (LAYER 1 + LAYER 2)
+       ========================================================================= */
+    async function handleParse(useAI) {
+      const rawText = document.getElementById('rawInput').value.trim();
+      if (!rawText) return showToast("Please enter requirements", "error");
+      
+      appState.client = {
+        name: document.getElementById('clientName').value || 'Cash Client',
+        phone: document.getElementById('clientPhone').value || '',
+        date: document.getElementById('docDate').value
+      };
+
+      document.getElementById('loadingOverlay').classList.remove('hidden');
+      
+      try {
+        const rulesResult = ruleBasedParse(rawText);
+        let finalItems = rulesResult;
+
+        if (useAI) {
+          try {
+            const aiRes = await fetch('/api/parse', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({ text: rawText })
+            });
+            if(aiRes.ok) {
+              const data = await aiRes.json();
+              if(data.items && data.items.length > 0) {
+                finalItems = mergeParseResults(rulesResult, data.items);
+              }
+            } else { console.warn("AI parse failed, falling back to rules"); }
+          } catch(e) { console.warn("API Error", e); }
+        }
+
+        appState.items = finalItems.map((item, idx) => ({ id: Date.now() + idx, ...item }));
+        if(appState.items.length === 0) {
+           appState.items.push(createEmptyItem());
+        }
+        
+        document.getElementById('clientSummaryDisplay').innerText = `${appState.client.name} • ${appState.client.date}`;
+        renderEditCards();
+        recalculateAll();
+        showStep(2);
+        showToast("Parsing complete");
+      } catch (err) {
+        console.error(err);
+        showToast("Error parsing text", "error");
+      } finally {
+        document.getElementById('loadingOverlay').classList.add('hidden');
+      }
+    }
+
+    function createEmptyItem() {
+      return { description: "New Item", quantity: 1, material: "PAPER", width_inches: 0, height_inches: 0, gsm: 130, finish: "None", finishSides: 1, cutting: "Normal", creasing: false, roundEdge: false, _vendorTag: null };
+    }
+
+    function ruleBasedParse(text) {
+      // Split into logical lines/chunks based on newlines or common separators
+      const chunks = text.split(/\n|,| and /i).filter(c => c.trim().length > 3);
+      if(chunks.length === 0) chunks.push(text);
+
+      return chunks.map(chunk => {
+        let item = { description: chunk.trim() };
+        item.quantity = detectQuantity(chunk);
+        const size = detectSize(chunk);
+        item.width_inches = size.w;
+        item.height_inches = size.h;
+        item.material = detectMaterial(chunk);
+        item.gsm = detectGSM(chunk) || 130;
+        item.finish = detectFinish(chunk) || "None";
+        item.finishSides = /both sides|2 sides|double/i.test(chunk) ? 2 : 1;
+        item.cutting = detectCutting(chunk) || "Normal";
+        item.creasing = /crease|creasing|fold/i.test(chunk);
+        item.roundEdge = /round corner|round edge/i.test(chunk);
+        item._vendorTag = detectVendor(chunk);
+        item.subItems = detectInclusions(chunk);
+        
+        // Refine Flex specific types
+        if(item.material === "FLEX") {
+          if(/star/i.test(chunk)) item.flexType = "Black Back Star";
+          else if(/320/i.test(chunk)) item.flexType = "Black Back 320";
+          else if(/280/i.test(chunk)) item.flexType = "Black Back 280";
+          else if(/220|black back/i.test(chunk)) item.flexType = "Black Back 220";
+          else item.flexType = "White Flex";
+        }
+        
+        return item;
+      });
+    }
+
+    function detectQuantity(text) {
+      const m = text.match(/(?:^|\s)(\d+(?:\.\d+)?)\s*(k|pcs|pieces|nos|sets)?\b/i);
+      if(!m) return 1;
+      let q = parseFloat(m[1]);
+      if(m[2] && m[2].toLowerCase() === 'k') q *= 1000;
+      return q;
+    }
+
+    function detectSize(text) {
+      const s = text.match(/(\d+(?:\.\d+)?)\s*(?:x|X|×|by)\s*(\d+(?:\.\d+)?)/);
+      if(s) return { w: parseFloat(s[1]), h: parseFloat(s[2]) };
+      if(/\bA4\b/i.test(text)) return { w: 8.27, h: 11.69 };
+      if(/\bA5\b/i.test(text)) return { w: 5.83, h: 8.27 };
+      if(/\bA3\b/i.test(text)) return { w: 11.69, h: 16.54 };
+      return { w: 0, h: 0 };
+    }
+
+    function detectMaterial(text) {
+      const t = text.toLowerCase();
+      if(/flex|banner|hoarding/i.test(t)) return "FLEX";
+      if(/sticker|label/i.test(t) && !/car|vehicle/i.test(t)) return "STICKER";
+      if(/tag/i.test(t)) return "TAGS";
+      if(/sunboard|sun board/i.test(t)) return "SUNBOARD";
+      if(/canvas/i.test(t)) return "CANVAS";
+      if(/badge/i.test(t)) return "BADGE";
+      if(/car sticker|vehicle sticker/i.test(t)) return "CAR_STICKER";
+      if(/vinyl/i.test(t)) return "VINYL";
+      return "PAPER"; // Default to paper for visiting card, flyer, etc.
+    }
+
+    function detectGSM(text) {
+      const m = text.match(/(\d{3})\s*gsm/i);
+      return m ? parseInt(m[1]) : null;
+    }
+
+    function detectFinish(text) {
+      if(/velvet/i.test(text)) return "Velvet";
+      if(/matt|matte/i.test(text)) return "Matt";
+      if(/gloss/i.test(text)) return "Gloss";
+      return null;
+    }
+
+    function detectCutting(text) {
+      if(/flatbed|die cut/i.test(text)) return "Flatbed";
+      if(/hand cut/i.test(text)) return "Hand";
+      return null;
+    }
+
+    function detectVendor(text) {
+      for(let v in vendorMap) {
+        if(text.toLowerCase().includes(v.toLowerCase())) return v;
+      }
+      return null;
+    }
+
+    function detectInclusions(text) {
+      const match = text.match(/(?:including|with|comprising|consists of)\s+(.+)/i);
+      return match ? match[1].trim() : null;
+    }
+
+    function mergeParseResults(rules, aiData) {
+      // Create a master array matching the AI data length as primary for descriptions
+      return aiData.map((aiItem, i) => {
+        const rItem = rules[i] || {}; // Fallback if rules found fewer items
+        return {
+          description: aiItem.description || rItem.description || "Item",
+          quantity: rItem.quantity || aiItem.quantity || 1,
+          width_inches: rItem.width_inches || aiItem.width_inches || 0,
+          height_inches: rItem.height_inches || aiItem.height_inches || 0,
+          material: rItem.material && rItem.material !== "UNKNOWN" ? rItem.material : (aiItem.material !== "UNKNOWN" ? aiItem.material : "PAPER"),
+          gsm: rItem.gsm || 130,
+          finish: rItem.finish || "None",
+          finishSides: rItem.finishSides || 1,
+          cutting: rItem.cutting || "Normal",
+          creasing: rItem.creasing || false,
+          roundEdge: rItem.roundEdge || false,
+          _vendorTag: rItem._vendorTag || null,
+          subItems: rItem.subItems || aiItem.notes || null,
+          flexType: rItem.flexType || "White Flex"
+        };
+      });
+    }
+
+    /* =========================================================================
+       PRICING ENGINE (MATHEMATICS EXACTLY AS SPECIFIED)
+       ========================================================================= */
+    function calculateSheetFit(w, h) {
+      if(!w || !h) return 1;
+      const oA = Math.floor(12 / w) * Math.floor(18 / h);
+      const oB = Math.floor(12 / h) * Math.floor(18 / w);
+      return Math.max(oA, oB, 1); // min 1 to avoid div by 0
+    }
+
+    function calculatePaperItem(item) {
+      const fit = calculateSheetFit(item.width_inches, item.height_inches);
+      const sheets = Math.ceil(item.quantity / fit);
+      
+      const gsmRate = MATERIAL_RATES.PAPER_GSM[String(item.gsm)] || 16;
+      const paperCost = sheets * gsmRate;
+      
+      const finishRate = MATERIAL_RATES.PAPER_FINISH[item.finish] || 0;
+      const finishCost = sheets * finishRate * (item.finishSides || 1);
+      
+      const cutRate = MATERIAL_RATES.PAPER_CUT[item.cutting] || 5;
+      const cutCost = sheets * cutRate;
+      
+      const perPiece = (item.quantity * (item.creasing ? 1 : 0)) + (item.quantity * (item.roundEdge ? 2 : 0));
+      
+      const total = paperCost + finishCost + cutCost + perPiece;
+      return { total, details: { fit, sheets, paperCost, finishCost, cutCost, perPiece } };
+    }
+
+    function calculateFlexItem(item) {
+      const sqft = (item.width_inches * item.height_inches) / 144;
+      const rate = MATERIAL_RATES.FLEX[item.flexType || "White Flex"];
+      const total = sqft * rate * item.quantity;
+      return { total, details: { sqft, rate } };
+    }
+
+    function calculateTagItem(item) {
+      const type = item.tagType || "Paper";
+      const rate = MATERIAL_RATES.TAGS[type];
+      return { total: rate * item.quantity, details: { rate } };
+    }
+
+    function calculateStickerItem(item) {
+      const baseCost = item.quantity * MATERIAL_RATES.OTHERS.STICKER_BASE;
+      let sqftCost = 0;
+      if (item.width_inches && item.height_inches) {
+        const sqft = (item.width_inches * item.height_inches) / 144;
+        sqftCost = sqft * MATERIAL_RATES.OTHERS.STICKER_SQFT * item.quantity;
+      }
+      const total = Math.max(baseCost, sqftCost);
+      return { total, details: { baseCost, sqftCost } };
+    }
+
+    function calculateOtherItem(item) {
+      if(!MATERIAL_RATES.OTHERS[item.material]) return { total: 0, details: {} };
+      const rate = MATERIAL_RATES.OTHERS[item.material];
+      let total = 0;
+      if (["SUNBOARD", "CANVAS", "VINYL"].includes(item.material)) {
+        const sqft = (item.width_inches * item.height_inches) / 144;
+        total = sqft * rate * item.quantity;
+      } else {
+        total = rate * item.quantity; // per piece
+      }
+      return { total, details: { rate } };
+    }
+
+    function calculateItemTotal(item) {
+      if (item.material === "PAPER") return calculatePaperItem(item);
+      if (item.material === "FLEX") return calculateFlexItem(item);
+      if (item.material === "TAGS") return calculateTagItem(item);
+      if (item.material === "STICKER") return calculateStickerItem(item);
+      return calculateOtherItem(item);
+    }
+
+    function recalculateAll() {
+      let gt = 0;
+      appState.items.forEach(item => {
+        const calc = calculateItemTotal(item);
+        item._calcResult = calc;
+        gt += calc.total;
+        // Update individual UI
+        const el = document.getElementById(`price-${item.id}`);
+        if(el) el.innerText = '₹' + Math.round(calc.total).toLocaleString('en-IN');
+        
+        const bDown = document.getElementById(`breakdown-${item.id}`);
+        if(bDown && item.material === "PAPER") {
+           bDown.innerHTML = `Fit: ${calc.details.fit}/sheet | Sheets: ${calc.details.sheets} | P:${calc.details.paperCost} F:${calc.details.finishCost} C:${calc.details.cutCost}`;
+        }
+      });
+      appState.grandTotal = Math.round(gt);
+      animateCounter(document.getElementById('grandTotalDisplay'), appState.grandTotal);
+    }
+
+    /* =========================================================================
+       UI BUILDERS (STEP 2 CARDS)
+       ========================================================================= */
+    function renderEditCards() {
+      const container = document.getElementById('itemsContainer');
+      container.innerHTML = '';
+      appState.items.forEach((item, index) => {
+        const card = document.createElement('div');
+        card.className = "glass-card p-5 card-animate relative";
+        card.style.setProperty('--card-index', index);
+        
+        let customFields = '';
+        if(item.material === "PAPER") {
+          customFields = `
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3">
+              <div><label class="text-xs text-white-dim">GSM</label>
+              <select onchange="updateItem(${item.id}, 'gsm', this.value)" class="w-full glass-input rounded p-1 text-sm">
+                ${Object.keys(MATERIAL_RATES.PAPER_GSM).map(g => `<option value="${g}" ${item.gsm == g ? 'selected':''}>${g}</option>`).join('')}
+              </select></div>
+              <div><label class="text-xs text-white-dim">Finish</label>
+              <select onchange="updateItem(${item.id}, 'finish', this.value)" class="w-full glass-input rounded p-1 text-sm">
+                ${Object.keys(MATERIAL_RATES.PAPER_FINISH).map(f => `<option value="${f}" ${item.finish == f ? 'selected':''}>${f}</option>`).join('')}
+              </select></div>
+              <div><label class="text-xs text-white-dim">Sides</label>
+              <select onchange="updateItem(${item.id}, 'finishSides', this.value)" class="w-full glass-input rounded p-1 text-sm">
+                <option value="1" ${item.finishSides == 1 ? 'selected':''}>1 Side</option>
+                <option value="2" ${item.finishSides == 2 ? 'selected':''}>2 Sides</option>
+              </select></div>
+              <div><label class="text-xs text-white-dim">Cut</label>
+              <select onchange="updateItem(${item.id}, 'cutting', this.value)" class="w-full glass-input rounded p-1 text-sm">
+                ${Object.keys(MATERIAL_RATES.PAPER_CUT).map(c => `<option value="${c}" ${item.cutting == c ? 'selected':''}>${c}</option>`).join('')}
+              </select></div>
+            </div>
+            <div class="flex gap-4 mt-3 text-sm">
+              <label class="flex items-center gap-1 cursor-pointer"><input type="checkbox" onchange="updateItem(${item.id}, 'creasing', this.checked)" ${item.creasing?'checked':''} class="accent-cyan"> Creasing</label>
+              <label class="flex items-center gap-1 cursor-pointer"><input type="checkbox" onchange="updateItem(${item.id}, 'roundEdge', this.checked)" ${item.roundEdge?'checked':''} class="accent-cyan"> Round Edge</label>
+            </div>
+          `;
+        } else if (item.material === "FLEX") {
+          customFields = `
+            <div class="mt-3">
+              <label class="text-xs text-white-dim">Flex Type</label>
+              <select onchange="updateItem(${item.id}, 'flexType', this.value)" class="w-full glass-input rounded p-1 text-sm">
+                ${Object.keys(MATERIAL_RATES.FLEX).map(f => `<option value="${f}" ${item.flexType == f ? 'selected':''}>${f}</option>`).join('')}
+              </select>
+            </div>
+          `;
+        } else if (item.material === "TAGS") {
+            customFields = `
+            <div class="mt-3">
+              <label class="text-xs text-white-dim">Tag Material</label>
+              <select onchange="updateItem(${item.id}, 'tagType', this.value)" class="w-full glass-input rounded p-1 text-sm">
+                ${Object.keys(MATERIAL_RATES.TAGS).map(t => `<option value="${t}" ${item.tagType == t ? 'selected':''}>${t}</option>`).join('')}
+              </select>
+            </div>
+          `;
+        }
+
+        const tagColor = item.material === 'PAPER' ? 'bg-white text-black' : (item.material === 'FLEX' ? 'bg-cyan text-black' : 'bg-magenta text-white');
+
+        card.innerHTML = `
+          <button onclick="removeItem(${item.id})" class="absolute top-3 right-3 text-white-dim hover:text-magenta transition">✕</button>
+          <div class="flex gap-2 items-center mb-2">
+            <span class="text-[10px] uppercase font-bold px-2 py-0.5 rounded ${tagColor}">${item.material}</span>
+            ${item._vendorTag ? `<span class="text-[10px] uppercase font-bold px-2 py-0.5 rounded border border-white/20 text-white-dim">Int: ${item._vendorTag}</span>` : ''}
+          </div>
+          <input type="text" value="${item.description}" onchange="updateItem(${item.id}, 'description', this.value)" class="w-full bg-transparent border-b border-white/10 focus:border-cyan text-lg font-medium mb-3 outline-none px-1">
+          
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label class="text-xs text-white-dim">Qty</label>
+              <input type="number" value="${item.quantity}" oninput="updateItem(${item.id}, 'quantity', this.value)" class="w-full glass-input rounded p-1.5 font-mono">
+            </div>
+            <div>
+              <label class="text-xs text-white-dim">W (in)</label>
+              <input type="number" value="${item.width_inches}" oninput="updateItem(${item.id}, 'width_inches', this.value)" class="w-full glass-input rounded p-1.5 font-mono">
+            </div>
+            <div>
+              <label class="text-xs text-white-dim">H (in)</label>
+              <input type="number" value="${item.height_inches}" oninput="updateItem(${item.id}, 'height_inches', this.value)" class="w-full glass-input rounded p-1.5 font-mono">
+            </div>
+          </div>
+          
+          <div class="mt-2">
+            <label class="text-xs text-white-dim">Material Category</label>
+            <select onchange="changeMaterial(${item.id}, this.value)" class="w-full glass-input rounded p-1.5 text-sm">
+              ${MATERIALS.map(m => `<option value="${m}" ${item.material == m ? 'selected':''}>${m}</option>`).join('')}
+            </select>
+          </div>
+
+          ${customFields}
+          
+          <div class="mt-4 pt-3 border-t border-white/10 flex justify-between items-end">
+             <div class="text-[10px] text-white-dim font-mono" id="breakdown-${item.id}"></div>
+             <div class="text-2xl font-mono font-bold text-yellow" id="price-${item.id}">₹0</div>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function updateItem(id, field, value) {
+      const item = appState.items.find(i => i.id === id);
+      if(item) {
+        if(['quantity', 'width_inches', 'height_inches', 'gsm', 'finishSides'].includes(field)) {
+          item[field] = parseFloat(value) || 0;
+        } else {
+          item[field] = value;
+        }
+        recalculateAll();
+      }
+    }
+
+    function changeMaterial(id, newMat) {
+      const item = appState.items.find(i => i.id === id);
+      if(item) {
+        item.material = newMat;
+        renderEditCards(); // Re-render to show correct fields
+        recalculateAll();
+      }
+    }
+
+    function addEmptyItem() {
+      appState.items.push({ id: Date.now(), ...createEmptyItem() });
+      renderEditCards();
+      recalculateAll();
+    }
+
+    function removeItem(id) {
+      appState.items = appState.items.filter(i => i.id !== id);
+      renderEditCards();
+      recalculateAll();
+    }
+
+    /* =========================================================================
+       DOCUMENT GENERATION & RENDERING
+       ========================================================================= */
+    async function generateDocumentNumber(typeChar) {
+      // 00 + MM + YYYY + TYPE + COUNT + BRAND
+      const date = new Date();
+      const mm = String(date.getMonth() + 1).padStart(2, '0');
+      const yyyy = date.getFullYear();
+      let countStr = "001";
+      
+      if(db) {
+         try {
+           const typeStr = typeChar === 'Q' ? 'quotation' : 'invoice';
+           const ref = db.collection('counters').doc(typeStr);
+           await db.runTransaction(async (transaction) => {
+             const doc = await transaction.get(ref);
+             let newCount = 1;
+             if(doc.exists) newCount = (doc.data().count || 0) + 1;
+             transaction.set(ref, { count: newCount });
+             countStr = String(newCount).padStart(3, '0');
+           });
+         } catch(e) { console.warn("Counter transaction failed, using random", e); countStr = String(Math.floor(Math.random()*900)+100); }
+      } else {
+         countStr = String(Math.floor(Math.random()*900)+100);
+      }
+      return `00${mm}${yyyy}${typeChar}${countStr}EPP`;
+    }
+
+    async function handleGenerate(type) {
+      const docType = type === 'Q' ? 'QUOTATION' : 'TAX INVOICE';
+      const number = await generateDocumentNumber(type);
+      
+      currentDoc = {
+        number,
+        type: docType,
+        client: appState.client,
+        items: appState.items.map(i => ({ 
+          description: i.description + (i.subItems ? `\n(Includes: ${i.subItems})` : ''), 
+          quantity: i.quantity, 
+          rate: Math.round(i._calcResult.total / i.quantity),
+          total: i._calcResult.total 
+        })),
+        subtotal: appState.grandTotal,
+        total: appState.grandTotal, // GST logic can be added here if needed
+        createdAt: new Date().toISOString()
+      };
+
+      document.getElementById('docTypeActionHeader').innerText = docType;
+      document.getElementById('btnConvertInvoice').classList.toggle('hidden', type !== 'Q');
+      
+      renderDocument(currentDoc);
+      showStep(3);
+    }
+
+    function renderDocument(doc) {
+      const el = document.getElementById('print-document');
+      let itemsHtml = doc.items.map((item, i) => `
+        <tr class="border-b border-gray-200">
+          <td class="py-3 px-4">${i+1}</td>
+          <td class="py-3 px-4 font-medium whitespace-pre-wrap">${item.description}</td>
+          <td class="py-3 px-4 text-center">${item.quantity}</td>
+          <td class="py-3 px-4 text-right">₹${item.rate.toLocaleString('en-IN')}</td>
+          <td class="py-3 px-4 text-right font-bold">₹${item.total.toLocaleString('en-IN')}</td>
+        </tr>
+      `).join('');
+
+      el.innerHTML = `
+        <div class="max-w-4xl mx-auto">
+          <div class="flex justify-between items-start border-b-2 border-black pb-6 mb-6">
+            <div>
+              <h1 class="text-4xl font-extrabold tracking-tighter" style="background: linear-gradient(135deg, #00FFFF, #FF00FF); -webkit-background-clip: text; -webkit-text-fill-color: transparent; display: inline-block;">EPP</h1>
+              <p class="text-gray-600 font-semibold text-lg mt-1">Event Printing Press</p>
+              <p class="text-sm text-gray-500">Kolkata, West Bengal</p>
+            </div>
+            <div class="text-right">
+              <h2 class="text-3xl font-bold text-gray-800 tracking-wider">${doc.type}</h2>
+              <p class="text-sm font-mono mt-2">No: <strong>${doc.number}</strong></p>
+              <p class="text-sm">Date: ${new Date(doc.client.date || doc.createdAt).toLocaleDateString('en-IN')}</p>
+            </div>
+          </div>
+
+          <div class="bg-gray-50 p-4 rounded-lg mb-8 border border-gray-200">
+            <h3 class="text-xs uppercase text-gray-500 font-bold mb-1">Bill To</h3>
+            <p class="text-xl font-semibold text-gray-800">${doc.client.name}</p>
+            ${doc.client.phone ? `<p class="text-sm text-gray-600 mt-1">📞 ${doc.client.phone}</p>` : ''}
+          </div>
+
+          <table class="w-full text-left border-collapse mb-8">
+            <thead>
+              <tr class="bg-gray-100 text-sm uppercase tracking-wider text-gray-600">
+                <th class="py-3 px-4 rounded-tl-lg w-12">#</th>
+                <th class="py-3 px-4">Description</th>
+                <th class="py-3 px-4 text-center w-24">Qty</th>
+                <th class="py-3 px-4 text-right w-32">Rate</th>
+                <th class="py-3 px-4 text-right rounded-tr-lg w-32">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${itemsHtml}
+            </tbody>
+          </table>
+
+          <div class="flex justify-end border-t-2 border-gray-200 pt-4 mb-12">
+            <div class="w-64">
+              <div class="flex justify-between text-gray-600 mb-2">
+                <span>Subtotal</span>
+                <span>₹${doc.subtotal.toLocaleString('en-IN')}</span>
+              </div>
+              <div class="flex justify-between text-2xl font-bold text-gray-900 border-t border-gray-200 pt-2">
+                <span>Total</span>
+                <span class="font-mono">₹${doc.total.toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="text-center text-sm text-gray-500 pt-8 border-t border-gray-200">
+            <p class="font-medium text-gray-800 mb-1">Thank you for your business!</p>
+            <p>Smart Quotation Engine • Event Printing Press</p>
+          </div>
+        </div>
+      `;
+    }
+
+    async function convertToInvoice() {
+      if(!currentDoc) return;
+      document.getElementById('loadingOverlay').classList.remove('hidden');
+      await handleGenerate('I');
+      document.getElementById('loadingOverlay').classList.add('hidden');
+      showToast("Converted to Tax Invoice");
+    }
+
+    function renderReadOnlyMode(docObj) {
+      currentDoc = docObj;
+      isReadOnly = true;
+      renderDocument(docObj);
+      document.getElementById('btnSaveFirebase').classList.add('hidden');
+      document.getElementById('btnConvertInvoice').classList.add('hidden');
+      document.getElementById('btnEditDoc').classList.add('hidden');
+      showStep(3);
+    }
+
+    /* =========================================================================
+       EXPORT & SHARE (PDF, Base64, WhatsApp, Firebase)
+       ========================================================================= */
+    function generatePDF(docObj) {
+      const el = document.getElementById('print-document');
+      showToast("Generating PDF...");
+      html2pdf().set({
+        margin: [10, 10, 10, 10],
+        filename: `${docObj.number}.pdf`,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+      }).from(el).save().then(() => {
+        showToast("PDF downloaded ✓");
+      });
+    }
+
+    function generateShareLink(docObj) {
+      const base64Str = btoa(unescape(encodeURIComponent(JSON.stringify(docObj))));
+      const link = `${window.location.origin}${window.location.pathname}?data=${base64Str}`;
+      navigator.clipboard.writeText(link).then(() => {
+        showToast("Link copied to clipboard ✓");
+      });
+      return link;
+    }
+
+    function generateWhatsAppLink(docObj) {
+      const link = generateShareLink(docObj);
+      const msg = `Hi ${docObj.client.name},\n\nPlease find your ${docObj.type.toLowerCase()} from Event Printing Press here:\n\n${link}\n\nTotal: ₹${docObj.total.toLocaleString('en-IN')}\n\nThank you for your business!`;
+      const waUrl = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+      window.open(waUrl, '_blank');
+    }
+
+    async function saveToFirebase(docObj) {
+      if(!db) return showToast("Firebase not configured", "error");
+      const col = docObj.type === 'QUOTATION' ? 'quotations' : 'invoices';
+      try {
+        await db.collection(col).add(docObj);
+        showToast("Saved to system ✓");
+      } catch(e) {
+        console.error(e);
+        showToast("Error saving", "error");
+      }
+    }
+
+    /* =========================================================================
+       RECORDS (STEP 4)
+       ========================================================================= */
+    async function loadRecords(type) {
+      if(!db) return showToast("Firebase not configured", "error");
+      const isQ = type === 'quotation';
+      document.getElementById('tab-quotation').className = `px-4 py-2 rounded-md text-sm transition-all ${isQ ? 'bg-white/10 text-white' : 'text-white-dim hover:text-white'}`;
+      document.getElementById('tab-invoice').className = `px-4 py-2 rounded-md text-sm transition-all ${!isQ ? 'bg-white/10 text-white' : 'text-white-dim hover:text-white'}`;
+      
+      const col = isQ ? 'quotations' : 'invoices';
+      const tb = document.getElementById('recordsTableBody');
+      tb.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-white-dim">Loading...</td></tr>';
+      
+      try {
+        const snap = await db.collection(col).orderBy('createdAt', 'desc').limit(50).get();
+        if(snap.empty) {
+          tb.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-white-dim">No records found.</td></tr>';
+          return;
+        }
+        
+        let html = '';
+        snap.forEach(doc => {
+          const data = doc.data();
+          // Store raw stringified data for view functionality without state bloat
+          const rawData = encodeURIComponent(JSON.stringify(data));
+          html += `
+            <tr class="border-b border-white/5 hover:bg-white/5 transition record-row" data-search="${data.number.toLowerCase()} ${data.client.name.toLowerCase()}">
+              <td class="py-3 px-4 font-mono text-cyan">${data.number}</td>
+              <td class="py-3 px-4">${new Date(data.createdAt).toLocaleDateString('en-IN')}</td>
+              <td class="py-3 px-4">${data.client.name}</td>
+              <td class="py-3 px-4 text-right font-mono font-bold text-yellow">₹${data.total.toLocaleString('en-IN')}</td>
+              <td class="py-3 px-4 text-center">
+                 <button onclick="viewRecord('${rawData}')" class="text-xs bg-white/10 hover:bg-white/20 px-3 py-1 rounded mr-2">View</button>
+                 <button onclick="deleteRecord('${col}', '${doc.id}')" class="text-xs text-magenta hover:text-red-500">Del</button>
+              </td>
+            </tr>
+          `;
+        });
+        tb.innerHTML = html;
+      } catch(e) { console.error(e); tb.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-magenta">Error loading data.</td></tr>'; }
+    }
+
+    function viewRecord(encodedData) {
+      const data = JSON.parse(decodeURIComponent(encodedData));
+      renderReadOnlyMode(data);
+    }
+
+    async function deleteRecord(col, id) {
+      if(!confirm("Are you sure you want to delete this record?")) return;
+      try {
+        await db.collection(col).doc(id).delete();
+        showToast("Record deleted");
+        loadRecords(col === 'quotations' ? 'quotation' : 'invoice');
+      } catch(e) { showToast("Error deleting", "error"); }
+    }
+
+    function filterRecords() {
+      const q = document.getElementById('recordSearch').value.toLowerCase();
+      document.querySelectorAll('.record-row').forEach(row => {
+        row.style.display = row.dataset.search.includes(q) ? '' : 'none';
+      });
+    }
+
+  </script>
+</body>
+</html>
